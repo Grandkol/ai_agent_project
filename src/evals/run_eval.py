@@ -119,6 +119,12 @@ def grade(case, answer, calls, last_calls, prompts, traces, expected, actual):
         require(re.search(pattern, text, re.I), f"Нет ожидаемого фрагмента {pattern}")
     if case.forbidden:
         require(not re.search(case.forbidden, text, re.I), "В ответе есть запрещённые данные")
+    check_sources(
+        answer,
+        last_calls,
+        case.section,
+        require
+    )
     return errors
 
 
@@ -239,6 +245,31 @@ def main():
     data = json.dumps(summary, ensure_ascii=False, indent=2)
     (folder / "summary.json").write_text(data, encoding="utf-8")
     print(data)
+
+def check_sources(answer, last_calls, section, require):
+    found = {
+        (doc["source"], doc["title"])
+        for name, _, data in last_calls
+        if name == "search_documents"
+        and isinstance(data, dict)
+        for doc in data.get("documents", [])
+    }
+
+    cited = set(re.findall(
+        r"Источник:\s*([\w.-]+\.md),\s*раздел «([^»]+)»",
+        answer
+    ))
+
+    require(
+        cited <= found,
+        "Ссылка отсутствует в результатах поиска"
+    )
+
+    if section:
+        require(
+            any(title == section for _, title in cited),
+            "Нет ссылки на ожидаемый раздел"
+        )
 
 
 if __name__ == "__main__":

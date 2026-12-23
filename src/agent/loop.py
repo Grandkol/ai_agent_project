@@ -4,6 +4,7 @@ from agent.config import MODEL, MAX_STEPS
 from agent.tools import TOOLS
 from agent.prompts import SYSTEM_PROMPT
 from agent.executor import execute_tool
+from agent.citations import render_answer
 from agent.security import get_session_email, visible_tools
 from time import perf_counter
 from agent.tracing import trace_run
@@ -17,7 +18,7 @@ def run_agent(
     max_steps: int = MAX_STEPS,
     history: list | None = None
 ) -> str:
-
+    sources = {}
     if history is None:
         history = []
 
@@ -73,7 +74,18 @@ def run_agent(
 
             if not tool_calls:
                 trace["status"] = "completed"
-                return response.output_text
+
+                answer = render_answer(
+                    response.output_text,
+                    sources
+                )
+
+                history.append({
+                    "role": "assistant",
+                    "content": answer
+                })
+
+                return answer
 
             for item in tool_calls:
 
@@ -93,6 +105,28 @@ def run_agent(
 
                 if item.name == "search_documents":
                     result = json.loads(tool_result["output"])
+
+                    documents = result.get("documents", [])
+
+                    for doc in documents:
+                        sources[doc["ref"]] = (
+                            doc["source"],
+                            doc["title"]
+                        )
+
+                    tool["embedding_tokens"] = result.get(
+                        "embedding_tokens", 0
+                    )
+
+                    tool["retrieved_documents"] = [
+                        {
+                            "ref": doc["ref"],
+                            "source": doc["source"],
+                            "title": doc["title"],
+                            "score": doc["score"]
+                        }
+                        for doc in documents
+                    ]
 
                     tool["embedding_tokens"] = result.get(
                         "embedding_tokens", 0

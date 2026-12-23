@@ -126,6 +126,7 @@ def search_documents(query: str) -> dict:
     documents = [
         {
             **chunks[i],
+            "ref": f"S{int(i) + 1}",
             "score": round(float(scores[i]), 4)
         }
         for i in top_indices
