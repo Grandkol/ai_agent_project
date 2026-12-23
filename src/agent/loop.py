@@ -4,6 +4,7 @@ from agent.config import MODEL, MAX_STEPS
 from agent.tools import TOOLS
 from agent.prompts import SYSTEM_PROMPT
 from agent.executor import execute_tool
+from agent.security import get_session_email, visible_tools
 from time import perf_counter
 from agent.tracing import trace_run
 import json
@@ -25,6 +26,13 @@ def run_agent(
         "content": user_message
     })
 
+    session_email = get_session_email(history)
+
+    available_tools = visible_tools(
+        TOOLS,
+        session_email
+    )
+
     with trace_run() as trace:
 
         for i in range(max_steps):
@@ -42,7 +50,7 @@ def run_agent(
                 model=MODEL,
                 instructions=SYSTEM_PROMPT,
                 input=history,
-                tools=TOOLS,
+                tools=available_tools,
                 parallel_tool_calls=False
             )
 
@@ -77,7 +85,7 @@ def run_agent(
 
                 start = perf_counter()
 
-                tool_result = execute_tool(item)
+                tool_result = execute_tool(item, session_email)
 
                 tool["duration_s"] = round(
                     perf_counter() - start, 3
